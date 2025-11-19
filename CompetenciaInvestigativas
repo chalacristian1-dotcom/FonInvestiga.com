@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FonInvestiga: El Buscador de Evidencia</title>
+    <!-- Carga de Tailwind CSS para un diseño moderno y responsivo -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Estilos personalizados para el juego */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #f0f4f8 0%, #d9e2ec 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .game-container {
+            max-width: 1200px;
+            width: 100%;
+            background-color: #ffffff;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            padding: 30px;
+        }
+
+        .challenge-card {
+            cursor: grab;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .challenge-card:active {
+            transform: scale(1.05);
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.2);
+            z-index: 10;
+        }
+
+        .drop-zone {
+            min-height: 200px;
+            border: 3px dashed #cbd5e1;
+            transition: background-color 0.3s;
+        }
+
+        .drop-zone.hover {
+            background-color: #e0f2f1; /* Verde menta claro de Tailwind (teal-50) */
+            border-color: #2dd4bf; /* Verde menta de Tailwind (teal-400) */
+        }
+
+        .drop-zone.correct {
+            background-color: #d1fae5; /* Verde claro de Tailwind (emerald-100) */
+            border-color: #10b981; /* Verde de Tailwind (emerald-500) */
+        }
+
+        .drop-zone.incorrect {
+            background-color: #fee2e2; /* Rojo claro de Tailwind (red-100) */
+            border-color: #ef4444; /* Rojo de Tailwind (red-500) */
+        }
+
+        .button-reset {
+            background: linear-gradient(to right, #06b6d4, #3b82f6); /* Cian a Azul */
+            transition: all 0.3s ease;
+        }
+
+        .button-reset:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.5);
+        }
+
+        /* Estilo para el modal de retroalimentación y Gemini */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.6);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal-content {
+            background-color: white;
+            padding: 30px;
+            border-radius: 15px;
+            max-width: 500px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            animation: fadeInScale 0.3s ease-out;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        @keyframes fadeInScale {
+            from {
+                opacity: 0;
+                transform: scale(0.9);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-container">
+    <h1 class="text-4xl font-extrabold text-gray-800 mb-2 text-center">
+        FonInvestiga: El Buscador de Evidencia 🔬
+    </h1>
+    <p class="text-lg text-gray-500 mb-6 text-center">
+        Arrastra cada **Caso de Fonoaudiología** a su **Fase de Investigación** correcta.
+    </p>
+
+    <!-- Puntuación y Botón de Reinicio -->
+    <div class="flex justify-between items-center mb-6 p-4 bg-blue-50 rounded-lg shadow-inner">
+        <div class="text-xl font-semibold text-blue-800">
+            Puntuación: <span id="score" class="text-3xl text-blue-600 font-bold">0</span> / 3
+        </div>
+        <button id="reset-button" class="button-reset text-white font-bold py-2 px-6 rounded-full shadow-lg hover:bg-blue-600 active:shadow-xl">
+            Reiniciar Juego
+        </button>
+    </div>
+
+    <!-- Contenedor principal de Drag and Drop -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <!-- Zonas de Dropeo (Fases de Investigación) -->
+        <div class="space-y-6">
+            <div id="drop-formulación" data-type="Formulación del Problema" class="drop-zone flex flex-col justify-center items-center rounded-lg p-6 bg-gray-50 shadow-md">
+                <h2 class="text-2xl font-bold text-teal-600 mb-2">1. Formulación del Problema</h2>
+                <p class="text-sm text-gray-500 mb-4">Definición de la pregunta y objetivos.</p>
+                <button onclick="generateGuidingQuestion('Formulación del Problema')" class="text-xs bg-purple-500 text-white py-1 px-3 rounded-full hover:bg-purple-600 transition duration-150">
+                    ✨ Pregunta Guía LLM
+                </button>
+                <div id="container-formulación" class="mt-4 w-full flex flex-col items-center space-y-2"></div>
+            </div>
+
+            <div id="drop-metodología" data-type="Diseño Metodológico" class="drop-zone flex flex-col justify-center items-center rounded-lg p-6 bg-gray-50 shadow-md">
+                <h2 class="text-2xl font-bold text-teal-600 mb-2">2. Diseño Metodológico</h2>
+                <p class="text-sm text-gray-500 mb-4">Tipo de estudio, población, recolección de datos.</p>
+                <button onclick="generateGuidingQuestion('Diseño Metodológico')" class="text-xs bg-purple-500 text-white py-1 px-3 rounded-full hover:bg-purple-600 transition duration-150">
+                    ✨ Pregunta Guía LLM
+                </button>
+                <div id="container-metodología" class="mt-4 w-full flex flex-col items-center space-y-2"></div>
+            </div>
+
+            <div id="drop-resultados" data-type="Análisis y Discusión" class="drop-zone flex flex-col justify-center items-center rounded-lg p-6 bg-gray-50 shadow-md">
+                <h2 class="text-2xl font-bold text-teal-600 mb-2">3. Análisis y Discusión</h2>
+                <p class="text-sm text-gray-500 mb-4">Interpretación de hallazgos y conclusiones.</p>
+                <button onclick="generateGuidingQuestion('Análisis y Discusión')" class="text-xs bg-purple-500 text-white py-1 px-3 rounded-full hover:bg-purple-600 transition duration-150">
+                    ✨ Pregunta Guía LLM
+                </button>
+                <div id="container-resultados" class="mt-4 w-full flex flex-col items-center space-y-2"></div>
+            </div>
+        </div>
+
+        <!-- Tarjetas Arrastrables (Casos de Fonoaudiología) -->
+        <div>
+            <h2 class="text-2xl font-bold text-gray-700 mb-4">Casos de Fonoaudiología 🎧</h2>
+            <div id="challenge-list" class="space-y-4">
+                <!-- Las tarjetas se insertarán aquí por JavaScript -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Retroalimentación/LLM -->
+    <div id="feedback-modal" class="modal-overlay hidden" onclick="closeModal()">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <h3 id="modal-title" class="text-3xl font-bold mb-3 text-gray-800"></h3>
+            <div id="modal-content-area">
+                <p id="modal-message" class="text-gray-600 mb-4"></p>
+                <p class="text-sm font-semibold text-teal-700">Competencia Investigativa Reforzada:</p>
+                <p id="modal-competence" class="text-gray-700 mb-6 italic"></p>
+                
+                <!-- Contenedor para la explicación de la competencia (LLM) -->
+                <div id="llm-explanation-container" class="mt-4 p-3 border-t border-gray-200 hidden">
+                    <p id="llm-explanation-title" class="text-lg font-bold text-purple-600 mb-2"></p>
+                    <div id="llm-explanation-text" class="text-sm text-gray-700 mb-3"></div>
+                    <div id="llm-sources" class="text-xs text-gray-500 italic"></div>
+                </div>
+
+                <!-- Contenedor para la pregunta guía (LLM) -->
+                <div id="llm-question-container" class="mt-4 p-3 border-t border-gray-200 hidden">
+                    <p id="llm-question-title" class="text-lg font-bold text-purple-600 mb-2"></p>
+                    <div id="llm-question-text" class="text-sm text-gray-700 mb-3 font-mono p-2 bg-gray-100 rounded"></div>
+                </div>
+
+            </div>
+            
+            <button onclick="closeModal()" id="modal-close-button" class="w-full py-3 bg-teal-500 text-white font-bold rounded-lg hover:bg-teal-600 transition duration-150 mt-4">
+                ¡Entendido!
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Configuración y Datos del Juego
+    const apiKey = ""; // API key is handled automatically by the environment
+    const model = 'gemini-2.5-flash-preview-09-2025';
+    const challengesData = [
+        {
+            id: 'c1',
+            text: 'Caso 1: Un grupo de fonoaudiólogos observa que la terapia intensiva de voz en pacientes con Parkinson (LSVT) parece tener resultados inconsistentes en su clínica. **Deciden revisar la literatura y se preguntan:** "¿Cuál es la efectividad real de la terapia LSVT en comparación con terapias tradicionales en la calidad de vida comunicativa de adultos mayores con Enfermedad de Parkinson?"',
+            correctZone: 'Formulación del Problema',
+            competence: 'Identificación y delimitación de un problema de investigación relevante para el campo clínico fonoaudiológico.',
+            feedback: '¡Excelente! El primer paso en toda investigación es formular una pregunta clara y un objetivo conciso que guíe todo el proceso. Esto corresponde a la Fase de Formulación del Problema.'
+        },
+        {
+            id: 'c2',
+            text: 'Caso 2: Se busca evaluar un nuevo programa de estimulación auditiva en niños de 3-5 años con hipoacusia neurosensorial. **El equipo decide seleccionar 40 niños, dividirlos en dos grupos** (uno con el nuevo programa, otro con el estándar) y aplicarles pruebas estandarizadas pre y post intervención. Luego realizarán una prueba **t-Student** para comparar las medias de ganancia auditiva entre grupos.',
+            correctZone: 'Diseño Metodológico',
+            competence: 'Aplicación de principios de diseño de investigación (experimental, observacional, cualitativo) y selección de técnicas de análisis estadístico adecuadas.',
+            feedback: '¡Correcto! Aquí se definen el tipo de estudio (cuasi-experimental), la población, la muestra, las herramientas de recolección (pruebas estandarizadas) y el análisis estadístico (t-Student). Todo esto es parte del Diseño Metodológico.'
+        },
+        {
+            id: 'c3',
+            text: 'Caso 3: Un estudio cualitativo sobre el impacto del tartamudeo en la vida laboral de jóvenes adultos ha finalizado la recolección de entrevistas a profundidad. **El investigador transcribe las entrevistas y comienza a aplicar codificación abierta** para identificar temas emergentes como "evitación social" y "barreras de ascenso laboral". Posteriormente, contrastará estos hallazgos con teorías de la comunicación para construir un marco de comprensión.',
+            correctZone: 'Análisis y Discusión',
+            competence: 'Habilidad para sintetizar hallazgos (codificación) e interpretarlos críticamente, contrastando la evidencia empírica con el conocimiento disciplinar existente (discusión).',
+            feedback: '¡Impresionante! La codificación y el contraste de los hallazgos con la teoría para generar un marco de comprensión (discusión) son las actividades centrales de la fase de Análisis y Discusión.'
+        }
+    ];
+
+    // Elementos del DOM
+    let score = 0;
+    const challengeList = document.getElementById('challenge-list');
+    const dropZones = document.querySelectorAll('.drop-zone');
+    const scoreElement = document.getElementById('score');
+    const resetButton = document.getElementById('reset-button');
+    const modal = document.getElementById('feedback-modal');
+    const modalTitle = document.getElementById('modal-title');
+    const modalMessage = document.getElementById('modal-message');
+    const modalCompetence = document.getElementById('modal-competence');
+    const llmExplanationContainer = document.getElementById('llm-explanation-container');
+    const llmExplanationTitle = document.getElementById('llm-explanation-title');
+    const llmExplanationText = document.getElementById('llm-explanation-text');
+    const llmSources = document.getElementById('llm-sources');
+    const llmQuestionContainer = document.getElementById('llm-question-container');
+    const llmQuestionTitle = document.getElementById('llm-question-title');
+    const llmQuestionText = document.getElementById('llm-question-text');
+    const modalContentArea = document.getElementById('modal-content-area');
+    const modalCloseButton = document.getElementById('modal-close-button');
+
+
+    // Función de utilidad para llamadas a la API de Gemini con reintento (Exponential Backoff)
+    async function fetchWithRetry(url, options, maxRetries = 3) {
+        for (let i = 0; i < maxRetries; i++) {
+            try {
+                const response = await fetch(url, options);
+                if (response.ok) {
+                    return response;
+                } else if (response.status === 429 && i < maxRetries - 1) {
+                    const delay = Math.pow(2, i) * 1000;
+                    console.warn(`Rate limit exceeded. Retrying in ${delay / 1000}s...`);
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                } else {
+                    throw new Error(`HTTP error! Status: ${response.status}`);
+                }
+            } catch (error) {
+                if (i === maxRetries - 1) throw error;
+                const delay = Math.pow(2, i) * 1000;
+                console.error(`Fetch failed. Retrying in ${delay / 1000}s...`, error);
+                await new Promise(resolve => setTimeout(resolve, delay));
+            }
+        }
+    }
+
+
+    /**
+     * Función que usa Gemini con Google Search Grounding para detallar una competencia.
+     * @param {string} competence El texto de la competencia a buscar.
+     */
+    async function detailCompetence(competence) {
+        const query = `Explica en un párrafo qué significa exactamente la competencia investigativa: "${competence}", enfocándote en su aplicación en el contexto de la fonoaudiología.`;
+        
+        // Mostrar estado de carga en el modal
+        llmExplanationTitle.textContent = '✨ Buscando detalle de competencia...';
+        llmExplanationText.innerHTML = '<div class="flex items-center justify-center text-blue-500"><svg class="animate-spin -ml-1 mr-3 h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>Cargando información...</div>';
+        llmSources.innerHTML = '';
+        llmExplanationContainer.classList.remove('hidden');
+
+        try {
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{ parts: [{ text: query }] }],
+                tools: [{ "google_search": {} }], // Habilitar Google Search Grounding
+                systemInstruction: {
+                    parts: [{ text: "Eres un tutor experto en metodología de la investigación y fonoaudiología. Responde de forma concisa, profesional y en español." }]
+                },
+            };
+
+            const response = await fetchWithRetry(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const result = await response.json();
+            const candidate = result.candidates?.[0];
+
+            if (candidate && candidate.content?.parts?.[0]?.text) {
+                const text = candidate.content.parts[0].text;
+                let sourcesHtml = '';
+                const groundingMetadata = candidate.groundingMetadata;
+                
+                if (groundingMetadata && groundingMetadata.groundingAttributions) {
+                    const sources = groundingMetadata.groundingAttributions
+                        .map(attribution => ({
+                            uri: attribution.web?.uri,
+                            title: attribution.web?.title,
+                        }))
+                        .filter(source => source.uri && source.title);
+                    
+                    if (sources.length > 0) {
+                        sourcesHtml = '<p class="mt-2 font-bold">Fuentes Consultadas:</p><ul class="list-disc list-inside mt-1">';
+                        sources.slice(0, 3).forEach((source, index) => { // Mostrar hasta 3 fuentes
+                            sourcesHtml += `<li><a href="${source.uri}" target="_blank" class="text-blue-500 hover:underline">${source.title}</a></li>`;
+                        });
+                        sourcesHtml += '</ul>';
+                    }
+                }
+
+                llmExplanationTitle.textContent = `✨ Fundamentación de la Competencia`;
+                llmExplanationText.textContent = text;
+                llmSources.innerHTML = sourcesHtml;
+                
+            } else {
+                llmExplanationText.textContent = 'No se pudo obtener la explicación. Intenta de nuevo.';
+                llmExplanationTitle.textContent = 'Error en la Búsqueda';
+            }
+
+        } catch (error) {
+            llmExplanationText.textContent = 'Ocurrió un error al conectar con la API de Gemini. Revisa tu conexión.';
+            llmExplanationTitle.textContent = 'Error de Conexión';
+            console.error("Gemini API Error:", error);
+        }
+    }
+
+
+    /**
+     * Función que usa Gemini para generar una pregunta guía basada en la fase de investigación.
+     * @param {string} phase El nombre de la fase de investigación.
+     */
+    async function generateGuidingQuestion(phase) {
+        closeModal(); // Cerrar modal anterior si está abierto
+
+        // Preparar modal para el resultado
+        modalTitle.textContent = `Pregunta Guía para: ${phase}`;
+        modalTitle.classList.remove('text-green-600', 'text-red-600');
+        
+        // Ocultar elementos de retroalimentación de drag and drop
+        modalMessage.style.display = 'none';
+        modalCompetence.style.display = 'none';
+        llmExplanationContainer.classList.add('hidden');
+        
+        // Mostrar contenedor de la pregunta
+        llmQuestionContainer.classList.remove('hidden');
+        llmQuestionTitle.textContent = '✨ Generando Pregunta LLM...';
+        llmQuestionText.innerHTML = '<div class="flex items-center justify-center text-purple-500"><svg class="animate-spin -ml-1 mr-3 h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>Elaborando pregunta de investigación...</div>';
+
+        modal.classList.remove('hidden'); // Mostrar el modal
+
+        const systemPrompt = `Eres un monitor de fonoaudiología y mentor de investigación. Tu tarea es generar una pregunta de investigación clave, de un tema relevante en Fonoaudiología (ej. lenguaje, audición, voz, deglución), que un estudiante debe responder en la fase de "${phase}". La pregunta debe ser clara, concisa y adecuada para un proyecto de 4to semestre. No incluyas explicaciones, solo la pregunta.`;
+        const userQuery = `Genera una pregunta de investigación clave para la fase de "${phase}" en Fonoaudiología.`;
+        
+        try {
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+            };
+
+            const response = await fetchWithRetry(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const result = await response.json();
+            const text = result.candidates?.[0]?.content?.parts?.[0]?.text || 'No se pudo generar una pregunta guía. Intenta de nuevo.';
+            
+            llmQuestionTitle.textContent = `Pregunta Guía Generada:`;
+            llmQuestionText.textContent = text.trim();
+
+        } catch (error) {
+            llmQuestionTitle.textContent = 'Error al Generar Pregunta';
+            llmQuestionText.textContent = 'Ocurrió un error al conectar con la API de Gemini.';
+            console.error("Gemini API Error:", error);
+        }
+        
+        // Restaurar estado inicial del botón del modal
+        modalCloseButton.textContent = '¡Entendido!';
+        modalCloseButton.onclick = closeModal;
+    }
+
+
+    // Inicializa el juego
+    function initGame() {
+        score = 0;
+        scoreElement.textContent = score;
+        challengeList.innerHTML = '';
+        dropZones.forEach(zone => {
+            zone.classList.remove('correct', 'incorrect');
+            const container = zone.querySelector('[id^="container-"]');
+            if (container) container.innerHTML = '';
+        });
+        
+        // Barajar y renderizar los desafíos
+        const shuffledChallenges = [...challengesData].sort(() => Math.random() - 0.5);
+        shuffledChallenges.forEach(createChallengeCard);
+    }
+
+    // Crea la tarjeta de desafío (arrastrable)
+    function createChallengeCard(data) {
+        const card = document.createElement('div');
+        card.className = 'challenge-card p-4 bg-white rounded-xl shadow-lg border border-gray-200 hover:shadow-xl hover:border-blue-300';
+        card.id = data.id;
+        card.draggable = true;
+        card.setAttribute('data-correct-zone', data.correctZone);
+        card.setAttribute('data-feedback', data.feedback);
+        card.setAttribute('data-competence', data.competence);
+
+        const header = document.createElement('div');
+        header.className = 'flex justify-between items-start';
+
+        const titleGroup = document.createElement('div');
+        const title = document.createElement('p');
+        title.className = 'font-semibold text-blue-700 mb-1';
+        title.textContent = `Reto #${data.id.slice(1)}:`;
+        titleGroup.appendChild(title);
+
+        const detailButton = document.createElement('button');
+        detailButton.className = 'text-xs bg-teal-500 text-white py-1 px-3 rounded-full hover:bg-teal-600 transition duration-150 flex items-center shadow-md';
+        detailButton.innerHTML = '✨ Detalle Competencia';
+        detailButton.onclick = (e) => {
+            e.stopPropagation();
+            showCompetenceDetailModal(data.competence, data.feedback);
+        };
+
+        header.appendChild(titleGroup);
+        header.appendChild(detailButton);
+        
+        const text = document.createElement('p');
+        text.className = 'text-sm text-gray-700 mt-2';
+        text.innerHTML = data.text;
+        
+        card.appendChild(header);
+        card.appendChild(text);
+
+        card.addEventListener('dragstart', dragStart);
+        challengeList.appendChild(card);
+    }
+
+    // Manejadores de Eventos Drag & Drop
+
+    function dragStart(e) {
+        // Establece el ID de la tarjeta que se está arrastrando
+        e.dataTransfer.setData('text/plain', e.target.id);
+        // Pequeño retardo para evitar que se muestre como arrastrado en la lista
+        setTimeout(() => e.target.classList.add('opacity-50'), 0);
+    }
+
+    dropZones.forEach(zone => {
+        zone.addEventListener('dragover', dragOver);
+        zone.addEventListener('dragenter', dragEnter);
+        zone.addEventListener('dragleave', dragLeave);
+        zone.addEventListener('drop', drop);
+    });
+
+    function dragOver(e) {
+        e.preventDefault(); // Necesario para permitir el drop
+    }
+
+    function dragEnter(e) {
+        e.preventDefault();
+        e.currentTarget.classList.add('hover');
+    }
+
+    function dragLeave(e) {
+        e.currentTarget.classList.remove('hover');
+    }
+
+    function drop(e) {
+        e.preventDefault();
+        const draggedId = e.dataTransfer.getData('text/plain');
+        const draggedElement = document.getElementById(draggedId);
+        const dropZone = e.currentTarget;
+
+        // Si el elemento arrastrado ya no existe (ej. ya fue movido), ignorar
+        if (!draggedElement || !draggedElement.hasAttribute('draggable') || draggedElement.draggable === false) {
+             dropZone.classList.remove('hover');
+             return;
+        }
+
+        // Eliminar clase hover
+        dropZone.classList.remove('hover');
+        draggedElement.classList.remove('opacity-50');
+
+        const correctZone = draggedElement.getAttribute('data-correct-zone');
+        const dropZoneType = dropZone.getAttribute('data-type');
+        const feedback = draggedElement.getAttribute('data-feedback');
+        const competence = draggedElement.getAttribute('data-competence');
+        const container = dropZone.querySelector('[id^="container-"]');
+
+        if (dropZoneType === correctZone) {
+            // Respuesta Correcta
+            score++;
+            scoreElement.textContent = score;
+            draggedElement.draggable = false;
+            draggedElement.className = 'p-3 bg-teal-100 text-teal-800 rounded-lg w-11/12 text-sm font-medium shadow-inner transition-all duration-300';
+            
+            // Ocultar botón de detalle después de acertar
+            const detailButton = draggedElement.querySelector('button');
+            if (detailButton) detailButton.style.display = 'none';
+
+            // Mover la tarjeta al contenedor dentro de la zona de drop
+            if (container) container.appendChild(draggedElement);
+            
+            // Mostrar modal de retroalimentación
+            showFeedbackModal('¡Respuesta Correcta! 🎉', feedback, competence, true);
+            
+            // Animación visual de éxito en la zona de drop
+            dropZone.classList.add('correct');
+            setTimeout(() => dropZone.classList.remove('correct'), 1000);
+            
+            // Verificar si el juego ha terminado
+            if (score === challengesData.length) {
+                setTimeout(() => showFeedbackModal('¡Felicidades! Tarea de Investigación Completada', 'Has clasificado correctamente todos los retos de Fonoaudiología en sus fases de investigación. ¡Estás listo para diseñar tu propio proyecto!', 'Dominio de las fases del proceso investigativo.', true, true), 1000);
+            }
+
+        } else {
+            // Respuesta Incorrecta
+            showFeedbackModal('Respuesta Incorrecta... 🤔', `El caso que intentaste mover no corresponde a la fase de **${dropZoneType}**. Piensa en qué etapa del proyecto se realiza la acción descrita.`, 'Revisa los conceptos de la fase de investigación que elegiste y dónde se ubica la acción del caso.', false);
+            
+            // Animación visual de error
+            dropZone.classList.add('incorrect');
+            setTimeout(() => dropZone.classList.remove('incorrect'), 1000);
+            
+            // Devolver la tarjeta a la lista original (aunque el drop fue sobre el contenedor)
+            if (draggedElement) challengeList.appendChild(draggedElement);
+        }
+    }
+
+    // Funciones del Modal
+
+    // Modal para la retroalimentación del juego
+    function showFeedbackModal(title, message, competence, isCorrect, isFinal = false) {
+        modalTitle.textContent = title;
+        modalMessage.textContent = message;
+        modalCompetence.textContent = competence;
+
+        // Mostrar elementos de retroalimentación de drag and drop
+        modalMessage.style.display = 'block';
+        modalCompetence.style.display = 'block';
+        llmQuestionContainer.classList.add('hidden');
+        llmExplanationContainer.classList.add('hidden');
+        
+        if (isCorrect) {
+            modalTitle.classList.remove('text-red-600');
+            modalTitle.classList.add('text-green-600');
+        } else {
+            modalTitle.classList.remove('text-green-600');
+            modalTitle.classList.add('text-red-600');
+        }
+
+        if (isFinal) {
+            modalCloseButton.textContent = '¡Empezar de Nuevo!';
+            modalCloseButton.onclick = () => { closeModal(); initGame(); };
+        } else {
+            modalCloseButton.textContent = '¡Entendido!';
+            modalCloseButton.onclick = closeModal;
+        }
+
+        modal.classList.remove('hidden');
+    }
+
+    // Modal para el detalle de la competencia (LLM)
+    function showCompetenceDetailModal(competence, feedback) {
+        modalTitle.textContent = `Detalle de la Competencia`;
+        modalTitle.classList.remove('text-green-600', 'text-red-600');
+
+        // Ocultar mensaje genérico del juego, mostrar solo la competencia base
+        modalMessage.style.display = 'none';
+        modalCompetence.style.display = 'none';
+        llmQuestionContainer.classList.add('hidden');
+        
+        // Mostrar contenedor de la explicación LLM
+        llmExplanationContainer.classList.remove('hidden');
+        
+        // Iniciar la búsqueda con LLM
+        detailCompetence(competence);
+
+        modalCloseButton.textContent = 'Cerrar';
+        modalCloseButton.onclick = closeModal;
+        modal.classList.remove('hidden');
+    }
+
+
+    function closeModal() {
+        modal.classList.add('hidden');
+    }
+
+    // Evento para reiniciar el juego
+    resetButton.addEventListener('click', initGame);
+
+    // Inicializar el juego al cargar la página
+    window.onload = initGame;
+</script>
+</body>
+</html>
